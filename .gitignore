@@ -1,0 +1,14 @@
+node_modules/
+dist/
+cdk.out/
+coverage/
+.local-data/
+*.log
+.env
+.env.local
+.DS_Store
+infra/cdk.context.json
+infra/cdk-outputs.json
+apps/web/public/config.json
+playwright-report/
+test-results/

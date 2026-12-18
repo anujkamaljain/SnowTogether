@@ -1,0 +1,43 @@
+{
+  "name": "snowtogether",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SnowTogether — The Global Winter Festival. Real-time 3D multiplayer winter villages on AWS serverless.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*",
+    "infra"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm run dev -w @snowtogether/api\" \"npm run dev -w @snowtogether/web\"",
+    "dev:api": "npm run dev -w @snowtogether/api",
+    "dev:web": "npm run dev -w @snowtogether/web",
+    "build": "npm run build -w @snowtogether/web",
+    "start": "npm run build && npm run start -w @snowtogether/api",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "smoke": "tsx tests/smoke/local-smoke.ts",
+    "bootstrap": "npm run bootstrap -w @snowtogether/infra -- -c skipWeb=true",
+    "synth": "npm run build && npm run synth -w @snowtogether/infra --",
+    "diff": "npm run build && npm run diff -w @snowtogether/infra --",
+    "deploy": "npm run build && npm run deploy -w @snowtogether/infra --",
+    "destroy": "npm run destroy -w @snowtogether/infra --"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.3",
+    "@types/ws": "^8.18.2"
+  }
+}
