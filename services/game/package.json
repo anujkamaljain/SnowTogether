@@ -1,0 +1,18 @@
+{
+  "name": "@snowtogether/game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Authoritative game rules: rooms, movement validation, decorations, matches, atomic scoring and finalization. Transport and storage agnostic.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@snowtogether/shared": "*"
+  }
+}
