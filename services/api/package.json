@@ -1,0 +1,38 @@
+{
+  "name": "@snowtogether/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "HTTP + WebSocket handlers for SnowTogether. Runs on AWS Lambda (API Gateway) or as a local dev server.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./aws": "./src/aws/index.ts",
+    "./aws/schema": "./src/aws/schema.ts"
+  },
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/local/server.ts",
+    "start": "tsx src/local/server.ts --serve-web",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@snowtogether/shared": "*",
+    "@snowtogether/game": "*",
+    "@aws-sdk/client-apigatewaymanagementapi": "^3.1192.0",
+    "@aws-sdk/client-dynamodb": "^3.1192.0",
+    "@aws-sdk/client-scheduler": "^3.1192.0",
+    "@aws-sdk/client-secrets-manager": "^3.1192.0",
+    "@aws-sdk/client-sfn": "^3.1192.0",
+    "@aws-sdk/client-ssm": "^3.1192.0",
+    "@aws-sdk/lib-dynamodb": "^3.1192.0",
+    "@aws-lambda-powertools/logger": "^2.37.0",
+    "@aws-lambda-powertools/metrics": "^2.37.0",
+    "ws": "^8.23.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.165",
+    "@types/ws": "^8.18.2",
+    "aws-sdk-client-mock": "^4.1.0"
+  }
+}
