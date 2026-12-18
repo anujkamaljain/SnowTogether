@@ -13,6 +13,8 @@ export const ORNAMENT_IDS = [
   'pinecone',
   'icicle',
   'lantern',
+  'diya',
+  'marigold',
 ] as const;
 export type OrnamentId = (typeof ORNAMENT_IDS)[number];
 
@@ -26,7 +28,9 @@ export type OrnamentKind =
   | 'heart'
   | 'pinecone'
   | 'icicle'
-  | 'lantern';
+  | 'lantern'
+  | 'diya'
+  | 'marigold';
 
 export interface OrnamentDef {
   id: OrnamentId;
@@ -54,6 +58,9 @@ export const ORNAMENTS: readonly OrnamentDef[] = [
   { id: 'pinecone', name: 'Pinecone', kind: 'pinecone', color: '#7a4b2a', accent: '#f4f8ff', glow: false, emoji: '🌰' },
   { id: 'icicle', name: 'Glass Icicle', kind: 'icicle', color: '#bfeaff', accent: '#ffffff', glow: true, emoji: '🧊' },
   { id: 'lantern', name: 'Mini Lantern', kind: 'lantern', color: '#ffb347', accent: '#7a3b12', glow: true, emoji: '🏮' },
+  // A small Indian touch: a hanging clay lamp (colour = flame, accent = clay) and a marigold (genda phool) string.
+  { id: 'diya', name: 'Clay Diya', kind: 'diya', color: '#ffa63d', accent: '#b5532a', glow: true, emoji: '🪔' },
+  { id: 'marigold', name: 'Marigold String', kind: 'marigold', color: '#ff8c00', accent: '#ffc21a', glow: false, emoji: '🌼' },
 ];
 
 export const ORNAMENT_BY_ID: Readonly<Record<OrnamentId, OrnamentDef>> = Object.fromEntries(

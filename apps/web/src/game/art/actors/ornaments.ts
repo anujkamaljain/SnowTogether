@@ -1,5 +1,5 @@
 /**
- * Tree ornaments — 12 catalogue items, each ONE mesh (one draw call) built from merged
+ * Tree ornaments — 14 catalogue items, each ONE mesh (one draw call) built from merged
  * procedural parts with per-vertex PBR. Local origin = the top of the hook; the body
  * hangs below (y ≤ 0). ~0.55–0.75 m tall so they read on a 10 m tree from 10 m away.
  * Geometries and materials are cached and shared between every instance.
@@ -19,6 +19,7 @@ import {
   fabricUV,
   fabricV,
   getFabricAtlas,
+  hash1,
   heartShape,
   lathe,
   lerp,
@@ -753,6 +754,222 @@ function buildLantern(def: OrnamentDef, d: number): Built {
   return { geometry: b.build(), material: createKitMaterial({ physical: false, mask, rim: 1 }) };
 }
 
+/** Hanging clay diya on three brass chains, with painted gold motifs and a lit wick. */
+function buildDiya(def: OrnamentDef, d: number): Built {
+  const b = new GeoBuilder();
+  const base = -0.5; // bowl bottom
+  // Clay bowl: one lathe running up the outside, over the rim and down the inside,
+  // then pinched into a spout along +z (the classic teardrop diya).
+  const profile: [number, number][] = [
+    [0, 0],
+    [0.06, 0],
+    [0.085, 0.004],
+    [0.12, 0.02],
+    [0.15, 0.045],
+    [0.168, 0.072],
+    [0.176, 0.092],
+    [0.172, 0.104],
+    [0.16, 0.108],
+    [0.148, 0.098],
+    [0.125, 0.075],
+    [0.09, 0.055],
+    [0.04, 0.046],
+    [0, 0.045],
+  ];
+  const radial = seg(48, d, 24);
+  const bowl = new THREE.LatheGeometry(
+    profile.map(([r, y]) => new THREE.Vector2(r, y)),
+    radial,
+  );
+  const pos = bowl.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const spout = Math.pow(Math.max(0, Math.cos(Math.atan2(x, z))), 8);
+    const k = 1 + 0.6 * spout * smoothstep(0, 0.09, y);
+    pos.setXYZ(i, x * k, base + y + 0.018 * spout * smoothstep(0.06, 0.1, y), z * k);
+  }
+  bowl.computeVertexNormals();
+  fixLatheSeam(bowl, profile.length, radial);
+  b.add(bowl, { color: def.accent, color2: GOLD, rough: 0.85, rim: 0.35 });
+  // oil, and a cotton wick lying in the spout
+  b.add(new THREE.CircleGeometry(0.127, seg(32, d, 16)), { color: '#5a3208', rough: 0.12, rim: 0.2, uv: flatUV }, mat(0, base + 0.082, 0, -Math.PI / 2, 0, 0));
+  const wick = curveOf([
+    [0, base + 0.085, 0.14],
+    [0, base + 0.104, 0.2],
+    [0, base + 0.128, 0.238],
+  ]);
+  b.add(tube(wick, { radius: 0.0085, radial: 6, segments: 10, capStart: true, capEnd: true }), { color: '#efe2c4', rough: 0.95, rim: 0.3, uv: flatUV });
+  // flame: white-hot at the wick, flame-coloured body, deep orange tip
+  const fy = base + 0.13;
+  const fz = 0.24;
+  const flameH = 0.12;
+  const flame = lathe(
+    [
+      [0, 0],
+      [0.017, 0.008],
+      [0.026, 0.03],
+      [0.026, 0.05],
+      [0.019, 0.075],
+      [0.008, 0.1],
+      [0, flameH],
+    ],
+    seg(16, d, 8),
+    24,
+  );
+  const core = lin('#fff6d8');
+  const body = lin(def.color);
+  const tip = lin('#ff5a14');
+  b.add(
+    flame,
+    {
+      color: (p, _n, c) => {
+        const t = Math.min(1, Math.max(0, (p.y - fy) / flameH));
+        if (t < 0.45) c.copy(core).lerp(body, t / 0.45);
+        else c.copy(body).lerp(tip, (t - 0.45) / 0.55);
+      },
+      emis: 4.5,
+      rough: 0.5,
+      rim: 0,
+      uv: flatUV,
+    },
+    mat(0, fy, fz),
+  );
+  // brass hook, ring, hub and three chains to the rim (none over the spout)
+  const brass: PartSpec = { color: GOLD, rough: 0.3, metal: 1, rim: 0.1, uv: flatUV };
+  addHook(b, -0.07, GOLD, d);
+  addRing(b, -0.085, 0.02, GOLD, d);
+  const hub = -0.112;
+  b.add(new THREE.SphereGeometry(0.016, 10, 8), brass, mat(0, hub, 0));
+  const rimY = base + 0.106;
+  for (const a of [Math.PI / 3, Math.PI, (5 * Math.PI) / 3]) {
+    const ax = Math.sin(a) * 0.162;
+    const az = Math.cos(a) * 0.162;
+    const chain = curveOf([
+      [0, hub, 0],
+      [ax * 0.5, (hub + rimY) / 2, az * 0.5],
+      [ax, rimY, az],
+    ]);
+    b.add(tube(chain, { radius: 0.0036, radial: 4, segments: 8 }), brass);
+    b.add(new THREE.SphereGeometry(0.009, 8, 6), brass, mat(ax, rimY + 0.002, az));
+  }
+  // painted motifs: a gold rim and a band of hanging triangles with dots on the outer wall
+  const n = profile.length - 1;
+  const mask = maskTexture('diya', 512, 256, (g, w, h) => {
+    const yOf = (j: number) => (1 - j / n) * h; // lathe v runs along the profile, canvas y is flipped
+    g.fillRect(0, yOf(8), w, yOf(6) - yOf(8));
+    const top = yOf(5);
+    const bot = yOf(3);
+    g.fillRect(0, top - 2, w, 3);
+    const k = 16;
+    for (let i = 0; i < k; i++) {
+      const x0 = (i / k) * w;
+      g.beginPath();
+      g.moveTo(x0 + 3, top);
+      g.lineTo(x0 + w / k - 3, top);
+      g.lineTo(x0 + w / k / 2, top + (bot - top) * 0.62);
+      g.closePath();
+      g.fill();
+      g.beginPath();
+      g.arc(x0, top + (bot - top) * 0.78, 3.2, 0, TAU);
+      g.fill();
+    }
+  });
+  return { geometry: b.build(), material: createKitMaterial({ physical: false, mask, rim: 1 }) };
+}
+
+/** One marigold (genda phool) pom-pom: ruffled petals packed around a darker core. */
+function addMarigold(b: GeoBuilder, cy: number, R: number, base: THREE.Color, edge: THREE.Color, d: number, seed: number): void {
+  b.add(ellipsoid(R * 0.74, R * 0.7, R * 0.74, seg(14, d, 8), seg(10, d, 6)), { color: base.clone().multiplyScalar(0.55), rough: 0.9, rim: 0.2, uv: flatUV }, mat(0, cy, 0));
+  const n = seg(64, d, 30);
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const up = new THREE.Vector3(0, 1, 0);
+  const dir = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const spin = new THREE.Quaternion();
+  const one = new THREE.Vector3(1, 1, 1);
+  for (let i = 0; i < n; i++) {
+    const h = hash1(i * 7.13 + seed * 31.7);
+    const yy = 1 - (2 * (i + 0.5)) / n;
+    const rr = Math.sqrt(Math.max(0, 1 - yy * yy));
+    const a = i * golden + seed;
+    dir.set(Math.sin(a) * rr, yy, Math.cos(a) * rr);
+    const size = R * (0.42 + 0.14 * h);
+    const petal = ellipsoid(size, size * 0.15, size * 0.75, 6, 4);
+    // frilly edges that curl outward
+    const pa = petal.getAttribute('position');
+    for (let v = 0; v < pa.count; v++) {
+      const x = pa.getX(v);
+      const z = pa.getZ(v);
+      const e = Math.min(1, Math.hypot(x / size, z / (size * 0.75)));
+      const frill = Math.sin(Math.atan2(x, z) * 5 + h * 6) * 0.12 + e * 0.2;
+      pa.setY(v, pa.getY(v) + frill * size * e);
+    }
+    petal.computeVertexNormals();
+    q.setFromUnitVectors(up, dir).multiply(spin.setFromAxisAngle(up, h * TAU));
+    const off = R * (0.76 + 0.1 * h);
+    const shade = 0.72 + 0.28 * h;
+    b.add(
+      petal,
+      {
+        color: (p, _n, c) => {
+          // saturated petals; only the outermost frills catch a lighter edge
+          const r = Math.hypot(p.x, p.y - cy, p.z) / R;
+          c.copy(base).lerp(edge, 0.45 * smoothstep(0.98, 1.15, r)).multiplyScalar(shade);
+        },
+        rough: 0.78,
+        rim: 0.25,
+        uv: flatUV,
+      },
+      new THREE.Matrix4().compose(new THREE.Vector3(dir.x * off, cy + dir.y * off, dir.z * off), q, one),
+    );
+  }
+}
+
+/** A short marigold string (genda phool ladi): leaves, three flowers on a red thread, a bead and tassel. */
+function buildMarigold(def: OrnamentDef, d: number): Built {
+  const b = new GeoBuilder();
+  addHook(b, -0.055, GOLD, d);
+  addRing(b, -0.068, 0.016, GOLD, d);
+  const red = '#b3261e';
+  const thread = curveOf([
+    [0, -0.08, 0],
+    [0, -0.35, 0.003],
+    [0, -0.63, 0],
+  ]);
+  b.add(tube(thread, { radius: 0.0045, radial: 5, segments: 24, capEnd: true }), { color: red, rough: 0.7, rim: 0.3, uv: flatUV });
+  const leafDark = lin('#2e6b2a');
+  const leafLight = lin('#5d9b3a');
+  const leaf: PartSpec = {
+    color: (p, _n, c) => c.copy(leafDark).lerp(leafLight, smoothstep(0.02, 0.08, Math.abs(p.x))),
+    rough: 0.55,
+    rim: 0.4,
+    uv: flatUV,
+  };
+  b.add(ellipsoid(0.055, 0.007, 0.022, 12, 6), leaf, mat(0.048, -0.1, 0, 0, 0, -0.55));
+  b.add(ellipsoid(0.055, 0.007, 0.022, 12, 6), leaf, mat(-0.048, -0.1, 0, 0, 0, 0.55));
+  // orange, golden, orange — like a real garland
+  const orange = lin(def.color);
+  const golden = lin(def.accent);
+  addMarigold(b, -0.19, 0.085, orange, golden, d, 1);
+  addMarigold(b, -0.37, 0.095, lin('#ffae00'), golden, d, 2);
+  addMarigold(b, -0.545, 0.082, orange, golden, d, 3);
+  b.add(new THREE.SphereGeometry(0.02, 10, 8), { color: GOLD, rough: 0.3, metal: 1, rim: 0.1, uv: flatUV }, mat(0, -0.64, 0));
+  const tassel = lathe(
+    [
+      [0, -0.75],
+      [0.03, -0.745],
+      [0.026, -0.7],
+      [0.018, -0.67],
+      [0.008, -0.652],
+    ],
+    seg(16, d, 8),
+  );
+  b.add(tassel, { color: red, rough: 0.7, rim: 0.6, uv: flatUV });
+  return { geometry: b.build(), material: createKitMaterial({ physical: false, rim: 1 }) };
+}
+
 // ── caches & public API ─────────────────────────────────────────────────────
 
 const builtCache = new Map<string, Built>();
@@ -797,6 +1014,12 @@ function getBuilt(requested: OrnamentId, d: number): Built {
       break;
     case 'icicle':
       built = buildIcicle(def, d);
+      break;
+    case 'diya':
+      built = buildDiya(def, d);
+      break;
+    case 'marigold':
+      built = buildMarigold(def, d);
       break;
     case 'lantern':
     default:
