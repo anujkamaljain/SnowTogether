@@ -1,0 +1,22 @@
+{
+  "name": "@snowtogether/infra",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AWS CDK app for SnowTogether (API Gateway, Lambda, DynamoDB, Step Functions, EventBridge Scheduler, CloudFront, and more).",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "synth": "cdk synth",
+    "diff": "cdk diff",
+    "bootstrap": "cdk bootstrap",
+    "deploy": "cdk deploy --require-approval never --outputs-file cdk-outputs.json",
+    "destroy": "cdk destroy --force -c skipWeb=true"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1"
+  },
+  "devDependencies": {
+    "aws-cdk": "^2.1151.0"
+  }
+}
