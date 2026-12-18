@@ -7,8 +7,12 @@
  *   alertEmail            Email for alarm notifications and the AWS Budgets alerts (budget is only created with it)
  *   budgetUsd             Monthly cost budget in USD (default 20)
  *   enableRum             CloudWatch RUM + Cognito guest identity pool (default true; -c enableRum=false disables)
+ *   cdn                   CloudFront + S3 website (default true). -c cdn=false leaves it out: brand-new AWS
+ *                         accounts can't create CloudFront distributions until AWS Support verifies them.
+ *                         Host the site on Amplify instead and list its origin in extraOrigins.
  *   extraOrigins          Extra browser origins allowed by CORS / the WebSocket origin check, comma separated
- *                         (e.g. an Amplify Hosting domain: https://main.d1234abcd.amplifyapp.com)
+ *                         (e.g. an Amplify Hosting domain: https://main.d1234abcd.amplifyapp.com).
+ *                         Their host names are also added to the RUM app monitor's domains.
  *   retainData            Keep the DynamoDB tables when the stack is destroyed (default false)
  *   skipWeb               Do not upload apps/web/dist (backend-only deploys, CI synth without a web build)
  *   webDist               Alternative path of the built web app (default <repo>/apps/web/dist)
@@ -25,6 +29,7 @@ export interface AppSettings {
   alertEmail?: string;
   budgetUsd: number;
   enableRum: boolean;
+  cdn: boolean;
   extraOrigins: string[];
   retainData: boolean;
   skipWeb: boolean;
@@ -114,6 +119,7 @@ export function readSettings(app: App): AppSettings {
     alertEmail,
     budgetUsd,
     enableRum: flag(app, 'enableRum', true),
+    cdn: flag(app, 'cdn', true),
     extraOrigins: [...new Set(list(app, 'extraOrigins').map(parseOrigin))],
     retainData: flag(app, 'retainData', false),
     skipWeb: flag(app, 'skipWeb', false),
@@ -135,7 +141,7 @@ export function repoPaths(app: App): RepoPaths {
 
 /** Fails synth early (with instructions) when the website has not been built. */
 export function assertWebBuild(settings: AppSettings, paths: RepoPaths): void {
-  if (settings.skipWeb) return;
+  if (settings.skipWeb || !settings.cdn) return;
   if (existsSync(join(paths.webDist, 'index.html'))) return;
   throw new Error(
     [

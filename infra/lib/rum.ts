@@ -12,8 +12,8 @@ import type { WebRuntimeConfig } from './web';
 
 export interface RumMonitorProps {
   stage: string;
-  /** CloudFront domain name the game is served from. */
-  domain: string;
+  /** Host names the game is served from (the CloudFront domain and/or e.g. an Amplify domain). */
+  domains: string[];
 }
 
 export class RumMonitor extends Construct {
@@ -60,7 +60,7 @@ export class RumMonitor extends Construct {
 
     this.appMonitor = new rum.CfnAppMonitor(this, 'AppMonitor', {
       name,
-      domainList: [props.domain],
+      domainList: props.domains,
       // Events stay in RUM (30 days); copying them to CloudWatch Logs would add cost.
       cwLogEnabled: false,
       appMonitorConfiguration: {
