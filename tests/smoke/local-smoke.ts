@@ -41,6 +41,24 @@ let passed = 0;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Server clock minus this machine's clock. Match times are server times, and a local clock can be seconds off. */
+let clockOffset = 0;
+const serverNow = () => Date.now() + clockOffset;
+
+/** Estimate clockOffset from the fastest of a few /health round trips. */
+async function syncClock(): Promise<void> {
+  let bestRtt = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const t0 = Date.now();
+    const { serverTime } = await http<{ serverTime: number }>('GET', '/health');
+    const t1 = Date.now();
+    if (t1 - t0 < bestRtt) {
+      bestRtt = t1 - t0;
+      clockOffset = serverTime - (t0 + t1) / 2;
+    }
+  }
+}
+
 function check(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`✖ ${msg}`);
   passed++;
@@ -221,6 +239,10 @@ async function main() {
   await startServer();
   const health = await http<{ ok: boolean; stage: string }>('GET', '/health');
   check(health.ok, `health ok (stage ${health.stage})`);
+  await syncClock();
+  if (Math.abs(clockOffset) >= 1000) {
+    console.log(`    (this machine's clock is ${(Math.abs(clockOffset) / 1000).toFixed(1)} s ${clockOffset < 0 ? 'ahead of' : 'behind'} the server; timing uses server time)`);
+  }
 
   // Sessions
   const mk = async (name: string, avatar: string) => http<SessionResponse>('POST', '/sessions', { name, avatar });
@@ -324,10 +346,10 @@ async function main() {
   const early = await A.wait('CLAIM_REJECTED', (e) => e.requestId === 'clm-early');
   check(early.payload.reason === 'NOT_ACTIVE' || early.payload.reason === 'TOO_FAR', `claim before start rejected (${early.payload.reason})`);
 
-  await sleep(Math.max(0, startsAt - Date.now()) + 150);
+  await sleep(Math.max(0, startsAt - serverNow()) + 150);
   const claimed = new Set<string>();
   A.events.length = 0;
-  const ended = () => Date.now() > endsAt - 400;
+  const ended = () => serverNow() > endsAt - 400;
   let myClaims = 0;
   while (!ended()) {
     const targets = gifts.filter((g) => !claimed.has(g.giftId)).sort((p, q) => distance(A.x, A.z, p.x, p.z) - distance(A.x, A.z, q.x, q.z));
@@ -358,7 +380,9 @@ async function main() {
   const scoreB = await B.wait('SCORE_UPDATED', () => true, 20_000);
   check(scoreB.payload.scores[va.village.villageId]! > 0, 'rival sees live score updates');
 
-  const [revA, revB] = await Promise.all([A.wait('FESTIVAL_REVEAL', () => true, 30_000), B.wait('FESTIVAL_REVEAL', () => true, 30_000)]);
+  // The finale follows the match end, which can be far off when every gift is gone early.
+  const revealWithin = Math.max(0, endsAt - serverNow()) + 30_000;
+  const [revA, revB] = await Promise.all([A.wait('FESTIVAL_REVEAL', () => true, revealWithin), B.wait('FESTIVAL_REVEAL', () => true, revealWithin)]);
   check(JSON.stringify(revA.payload.result) === JSON.stringify(revB.payload.result), 'both clients got the identical finale (winner, revealAt, fireworks seed)');
   check(revA.payload.result.winnerIds.includes(va.village.villageId), `winner: ${revA.payload.result.villageNames[revA.payload.result.winnerIds[0]!]}`);
   check(revA.payload.result.awards[va.village.villageId] === 100 && revA.payload.result.awards[vb.village.villageId] === 25, 'season points awarded (win 100 / loss 25)');
