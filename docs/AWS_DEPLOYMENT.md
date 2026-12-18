@@ -213,6 +213,7 @@ It must be valid JSON: double quotes, and no comma after the last entry.
 | `budgetUsd` | `20` | Budget amount in USD. You get emails when actual spend passes 50 %, 80 % and 100 %, and when forecast spend passes 100 %. The budget counts the whole account's gross spend, before credits, so it warns you while the credits are being used. Only used when `alertEmail` is set. |
 | `stage` | `prod` | The environment name: stack `SnowTogether-<stage>`. It also prefixes resource names, the SSM parameter, the dashboard and the alarms. Use 1–20 lowercase letters, digits or hyphens, starting with a letter. **Set it on the command line** (`-c stage=dev`). `infra/cdk.json` already sets `prod`, and that value takes precedence over `cdk.context.json`. |
 | `enableRum` | `true` | `false` skips CloudWatch RUM (real-user monitoring) and its Cognito identity pool. |
+| `cdn` | `true` | `false` leaves out CloudFront and the website bucket. Use it when AWS hasn't yet allowed your account to create CloudFront distributions (see [Troubleshooting](#troubleshooting)), and host the site on Amplify instead ([step 14](#14-optional-host-the-frontend-on-aws-amplify)). Add the Amplify URL to `extraOrigins`. RUM then monitors that domain. |
 | `extraOrigins` | none | Extra browser origins allowed to call the APIs, for example an Amplify domain. In the JSON file use a list: `["https://main.d123abc.amplifyapp.com"]`. On the command line, separate them with commas. The CloudFront URL, `http://localhost:5173` and `http://localhost:4173` are always allowed. |
 | `retainData` | `false` | `true` keeps the three DynamoDB tables (with deletion protection on) when the stack is destroyed. |
 | `reservedConcurrency` | unset | Reserved Lambda concurrency for the `ws` and `http` functions. Leave it unset unless your account's concurrency quota is well above 100: Lambda always keeps 100 unreserved. |
@@ -500,10 +501,68 @@ npm run deploy -- -c stage=dev
 
 ## 14. Optional: host the frontend on AWS Amplify
 
-The stack already hosts the game on CloudFront. Use Amplify Hosting only if you want its Git-based
-builds, for example preview deployments for every branch. The repository's `amplify.yml` installs
-dependencies at the root with `npm ci`, runs `npm run build -w @snowtogether/web` and publishes
-`apps/web/dist`.
+The stack normally serves the game from CloudFront. Amplify Hosting is the alternative in two cases:
+
+- **Your account can't create CloudFront distributions yet.** Some brand-new accounts need AWS
+  Support to allow CloudFront first (see [Troubleshooting](#troubleshooting)). Use **14a** to go
+  live in the meantime.
+- **You want Git-based builds**, for example a preview deployment for every branch. Use **14b**.
+
+The backend (APIs, functions, tables, timers, monitoring) stays in the CDK stack either way.
+
+### 14a. Manual deployment from your machine
+
+No Git connection is needed. `npm run deploy:amplify` uploads the local build.
+
+1. **Create the Amplify app and its branch** once. They use the region of your profile:
+
+   ```powershell
+   aws amplify create-app --name snowtogether-prod --platform WEB --query app.appId --output text
+   ```
+
+   ```powershell
+   aws amplify create-branch --app-id <appId> --branch-name main --stage PRODUCTION
+   ```
+
+   Replace `<appId>` with the ID the first command printed. The game will be at
+   `https://main.<appId>.amplifyapp.com`.
+2. **Point the stack at it.** In `infra/cdk.context.json`, add `cdn` (only while CloudFront isn't
+   available) and the Amplify URL:
+
+   ```json
+   {
+     "alertEmail": "you@example.com",
+     "budgetUsd": 20,
+     "cdn": false,
+     "extraOrigins": ["https://main.<appId>.amplifyapp.com"]
+   }
+   ```
+
+3. **Deploy the backend:** `npm run deploy`. Its `WebUrl` output is now the Amplify URL, and the
+   RUM monitor watches that domain.
+4. **Publish the website:**
+
+   ```powershell
+   npm run deploy:amplify
+   ```
+
+   The script writes `config.json` from the stack's `WebConfig` output (API URLs and RUM settings),
+   sets the app's security headers (the same Content-Security-Policy as the CloudFront site) and its
+   single-page-app rewrite, zips `apps/web/dist`, uploads it and waits until it's live. That takes
+   about a minute.
+5. **Check it** with [step 10](#10-verify-the-deployment). `$o.WebUrl` is the Amplify URL.
+
+After later changes, `npm run deploy` rebuilds the web app and updates the backend; then run
+`npm run deploy:amplify` to publish the new build. For a web-only change, `npm run build` followed
+by `npm run deploy:amplify` is enough.
+
+**Moving to CloudFront later:** once AWS Support has allowed CloudFront, remove `"cdn": false` and
+run `npm run deploy`. Keep the Amplify URL in `extraOrigins` if both sites should keep working.
+
+### 14b. Git-based builds
+
+The repository's `amplify.yml` installs dependencies at the root with `npm ci`, runs
+`npm run build -w @snowtogether/web` and publishes `apps/web/dist`.
 
 1. **Deploy the backend** ([step 8](#8-deploy)). Add `-c skipWeb=true` if CloudFront shouldn't
    serve the site.
@@ -558,9 +617,9 @@ dependencies at the root with `npm ci`, runs `npm run build -w @snowtogether/web
    Amplify site stops connecting.
 8. Open the Amplify URL and repeat the checks from [step 10](#10-verify-the-deployment).
 
-Differences from the CloudFront site: there is no RUM (its settings only come from the CloudFront
-`config.json`), and CloudFront's security headers (CSP, HSTS and so on) aren't applied unless you
-add custom headers in Amplify. Amplify bills build minutes and hosting traffic, which stays small at
+Differences from the CloudFront site (14b only; 14a sets both): there is no RUM, because Git builds
+get no `config.json`, and CloudFront's security headers (CSP, HSTS and so on) aren't applied unless
+you add custom headers in Amplify. Amplify bills build minutes and hosting traffic, which stays small at
 hackathon scale. If `npm ci` fails on Amplify because of a missing platform-specific optional
 package, change the install command in `amplify.yml` to `npm install`.
 

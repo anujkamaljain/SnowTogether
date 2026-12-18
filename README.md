@@ -52,6 +52,7 @@ The full local guide (phone setup, every `.env` variable, resetting data, pointi
 | `npm run typecheck` | Typecheck every workspace |
 | `npm run bootstrap` | Prepare an AWS account and region for CDK (once) |
 | `npm run synth` / `diff` / `deploy` / `destroy` | AWS CDK. Settings go after `--`, for example `npm run deploy -- -c stage=dev` (see below) |
+| `npm run deploy:amplify` | Publish `apps/web/dist` to AWS Amplify Hosting, for stacks deployed with `"cdn": false` ([guide, step 14a](docs/AWS_DEPLOYMENT.md#14a-manual-deployment-from-your-machine)) |
 
 ## How to play
 
