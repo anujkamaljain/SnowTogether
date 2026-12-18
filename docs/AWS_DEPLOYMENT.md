@@ -556,6 +556,12 @@ After later changes, `npm run deploy` rebuilds the web app and updates the backe
 `npm run deploy:amplify` to publish the new build. For a web-only change, `npm run build` followed
 by `npm run deploy:amplify` is enough.
 
+Amplify's CDN isn't purged by these manual deployments, and an edge location may keep an older
+`index.html` that points at an earlier entry script. Pages now get a 60-second CDN lifetime, and the
+script re-publishes every earlier entry file name (listed in `scripts/amplify-entries.json`) as a copy
+of the current one, so even a stale page starts the newest version. Commit that file when a deploy
+changes it.
+
 **Moving to CloudFront later:** once AWS Support has allowed CloudFront, remove `"cdn": false` and
 run `npm run deploy`. Keep the Amplify URL in `extraOrigins` if both sites should keep working.
 

@@ -11,8 +11,14 @@
 // i.e. the Amplify origin listed in extraOrigins) unless AMPLIFY_APP_ID / AMPLIFY_BRANCH are set.
 // Each run also (re)applies the app's security headers and SPA rewrite rule, then waits until the
 // deployment is live. Step by step: docs/AWS_DEPLOYMENT.md, step 14.
+//
+// Amplify's CDN is not purged by manual deployments, so an edge location can keep serving an
+// older index.html (it was cached for up to a year before HTML got a short s-maxage) that points
+// at an earlier entry script. Every entry file name ever published is therefore recorded in
+// scripts/amplify-entries.json and re-published as a copy of the current one: a stale page then
+// boots the newest client instead of failing on a 404. Commit that file after deploying.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as zlib from 'node:zlib';
@@ -20,6 +26,7 @@ import * as zlib from 'node:zlib';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'apps', 'web', 'dist');
 const outputsFile = join(root, 'infra', 'cdk-outputs.json');
+const entriesFile = join(root, 'scripts', 'amplify-entries.json');
 
 function fail(message) {
   console.error(`deploy:amplify: ${message}`);
@@ -85,6 +92,8 @@ const customHeaders = `customHeaders:
         value: strict-origin-when-cross-origin
       - key: Content-Security-Policy
         value: "${csp}"
+      - key: Cache-Control
+        value: public, max-age=0, s-maxage=60
   - pattern: 'assets/**/*'
     headers:
       - key: Cache-Control
@@ -107,6 +116,28 @@ aws(['amplify', 'update-app', '--region', region, '--app-id', appId, '--custom-h
 // ------------------------------------------------------------------ build output + runtime config
 if (!existsSync(join(dist, 'index.html'))) fail('apps/web/dist is missing. Run `npm run build` first.');
 writeFileSync(join(dist, 'config.json'), `${JSON.stringify(config, null, 2)}\n`);
+
+// ------------------------------------------------------------------ keep earlier entry files alive
+const html = readFileSync(join(dist, 'index.html'), 'utf8');
+const current = {
+  js: [...html.matchAll(/\/assets\/(index-[\w-]+\.js)"/g)].map((m) => m[1]),
+  css: [...html.matchAll(/\/assets\/(index-[\w-]+\.css)"/g)].map((m) => m[1]),
+};
+if (current.js.length !== 1 || current.css.length > 1) {
+  fail('expected one entry script (and at most one entry stylesheet) in apps/web/dist/index.html.');
+}
+const published = existsSync(entriesFile) ? JSON.parse(readFileSync(entriesFile, 'utf8')) : {};
+let aliases = 0;
+for (const kind of ['js', 'css']) {
+  const [now] = current[kind];
+  if (!now) continue;
+  for (const name of published[kind] ?? []) {
+    if (!/^index-[\w-]+\.(js|css)$/.test(name) || existsSync(join(dist, 'assets', name))) continue;
+    copyFileSync(join(dist, 'assets', now), join(dist, 'assets', name));
+    aliases++;
+  }
+}
+if (aliases) console.log(`Re-published ${aliases} earlier entry file(s) as copies of the current ones`);
 
 // ------------------------------------------------------------------ zip apps/web/dist (deflate, no dependencies)
 const crcTable = Array.from({ length: 256 }, (_, n) => {
@@ -204,6 +235,12 @@ for (let i = 0; i < 120; i++) {
     '--job-id', deployment.jobId]);
   const status = job.summary.status;
   if (status === 'SUCCEED') {
+    const merged = {};
+    for (const kind of ['js', 'css']) merged[kind] = [...new Set([...(published[kind] ?? []), ...current[kind]])].sort();
+    if (JSON.stringify(merged) !== JSON.stringify(published)) {
+      writeFileSync(entriesFile, `${JSON.stringify(merged, null, 2)}\n`);
+      console.log('Recorded the entry file names in scripts/amplify-entries.json: commit it so later deploys keep them.');
+    }
     console.log(`Live: https://${branch}.${appId}.amplifyapp.com`);
     process.exit(0);
   }
