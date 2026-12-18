@@ -14,8 +14,9 @@ It runs in any modern browser on **desktop and phones** (touch joystick, adaptiv
 | Blueprint item | Status |
 | --- | --- |
 | Villages of 2–4 players: create, or join with a 6-character invite code / link | ✅ |
-| Live presence & movement (5 Hz uploads, server-validated, 200 ms interpolation buffer) | ✅ |
+| Live presence & movement (5 Hz uploads, server-validated, adaptive jitter-buffer interpolation on sender timestamps) | ✅ |
 | 12-slot shared tree: persistent and conflict-safe (versioned, slot ownership, owner reset) | ✅ |
+| 14 hand-modelled ornaments, including an Indian touch: a glowing clay diya and a marigold (genda phool) string | ✅ |
 | Gift Hunt arena: two villages, ≤ 2 per side, **equal ready rosters for ranked**, 60 s, 20 gifts × 10 pts, server-seeded **mirror-fair** spawns, ties shared | ✅ |
 | Season points (win 100 / loss 25 / tie 50), **one ranked match per village per festival round**, unlimited practice | ✅ |
 | Festival finale: same winner + **synchronized fireworks** on every client (`revealAt` + measured clock offset) | ✅ |
@@ -95,7 +96,7 @@ The full local guide (phone setup, every `.env` variable, resetting data, pointi
 ### Multiplayer correctness
 
 - **Protocol:** every server message is `{ type, roomId?, requestId?, version?, serverTime, payload }`. Client actions are validated with Zod (2 KB cap).
-- **Authoritative movement:** clients predict locally with the *same* collision code (`packages/shared/src/collision.ts`) and upload positions at 5 Hz with strictly increasing `seq`. The server checks a refilling speed budget, play bounds and obstacle sweeps; rejects snap the client back. Remote players render 200 ms in the past, interpolated on server timestamps.
+- **Authoritative movement:** clients predict locally with the *same* collision code (`packages/shared/src/collision.ts`) and upload positions at 5 Hz with strictly increasing `seq`. The server checks a refilling speed budget, play bounds and obstacle sweeps; rejects snap the client back. Each upload also carries when it was sampled, on the sender's server-synced clock (the server clamps it to the last second), so uplink and Lambda jitter don't distort the timeline. Receivers interpolate on those times through an adaptive jitter buffer: the render delay follows each player's update spacing and arrival jitter (150–700 ms) and changes gradually, and light smoothing hides small corrections, so remote players glide instead of stuttering when messages arrive unevenly. Uploads stay at 5 Hz, so this costs nothing extra.
 - **Atomic gift claims:** one DynamoDB `TransactWriteItems` = gift unclaimed + player's presence `seq` unchanged + score increment + claim record. Exactly one of any number of simultaneous claims wins.
 - **Exactly-once finalize:** `ACTIVE → FINALIZING` guard, then a transaction that writes per-village `AWARD` markers (`attribute_not_exists`) together with the season-score increments. The Step Functions timer, the Scheduler safety net and clients may all request it, but points are awarded only once.
 - **Synchronized finale:** the server picks `revealAt` and a fireworks seed. Each client converts `revealAt` to its own clock using a ping-measured offset (min-RTT median), so the deterministic show starts together everywhere, and late joiners fast-forward.

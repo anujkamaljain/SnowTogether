@@ -6,7 +6,7 @@ SnowTogether ships **no third-party art, models, textures, sounds or music**. Ev
 | --- | --- | --- |
 | 3D environment: sky, aurora, stars, moon, snow terrain, pond ice, forest, cabins, bonfire, kiosk, ice portal, lamps, snowmen, props, festival arena, LED scoreboard | Procedural Three.js geometry, canvas textures and GLSL shaders (`apps/web/src/game/art/env/`) | Original — MIT |
 | Characters (8 outfits, 6 hat styles), procedural walk/run/idle/emote animation | Procedural geometry + code animation (`apps/web/src/game/art/actors/avatar.ts`) | Original — MIT |
-| Christmas tree, 12 ornament types, ornament UI icons, wrapped gifts, fireworks, sparkles, confetti, footprints | Procedural geometry, GPU particles, render-to-texture icons (`apps/web/src/game/art/actors/`) | Original — MIT |
+| Christmas tree, 14 ornament types (incl. clay diya and marigold string), ornament UI icons, wrapped gifts, fireworks, sparkles, confetti, footprints | Procedural geometry, GPU particles, render-to-texture icons (`apps/web/src/game/art/actors/`) | Original — MIT |
 | UI avatar badges | CSS illustration (`apps/web/src/styles.css`) | Original — MIT |
 | Sound effects (snow footsteps, wind, fire crackle, chimes, pickups, countdown, fanfare, firework whistle/boom) | Real-time WebAudio synthesis (`apps/web/src/game/audio/Audio.ts`) | Original — MIT |
 | Music-box waltz | Original composition written for this project, synthesized at runtime | Original — MIT |
