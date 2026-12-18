@@ -28,6 +28,7 @@
     "synth": "npm run build && npm run synth -w @snowtogether/infra --",
     "diff": "npm run build && npm run diff -w @snowtogether/infra --",
     "deploy": "npm run build && npm run deploy -w @snowtogether/infra --",
+    "deploy:amplify": "node scripts/deploy-amplify.mjs",
     "destroy": "npm run destroy -w @snowtogether/infra --"
   },
   "devDependencies": {
