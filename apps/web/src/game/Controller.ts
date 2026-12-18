@@ -7,7 +7,6 @@ import {
   ARENA_MAP,
   DECORATE_RADIUS,
   GIFT_CLAIM_RADIUS,
-  INTERP_DELAY_MS,
   KIOSK_GIFTS,
   ORNAMENT_BY_ID,
   ORNAMENT_IDS,
@@ -680,7 +679,9 @@ export class Controller {
     sock.on('PLAYER_MOVED', (ev) => {
       if (ev.roomId !== this.currentRoom) return;
       const p = ev.payload;
-      this.avatars.push(p.playerId, ev.serverTime, { x: p.x, z: p.z, dir: p.dir, anim: p.anim });
+      // Interpolate on the sender's sample time; older servers only send their own time.
+      const t = Number.isFinite(p.t) ? p.t : ev.serverTime;
+      this.avatars.push(p.playerId, t, { x: p.x, z: p.z, dir: p.dir, anim: p.anim }, sock.clock.now());
     });
 
     sock.on('MOVE_REJECTED', (ev) => {
@@ -970,12 +971,12 @@ export class Controller {
       this.local.update(dt, input.move.x, input.move.y, input.walkHeld, this.cam.basis());
       this.avatars.setLocal(this.selfId!, this.local.x, this.local.z, this.local.dir, this.local.speed);
       const sock = this.socket;
-      if (sock?.isOpen) this.local.maybeSend(now, (a) => sock.send(a));
+      // Each move carries when it was sampled, so others replay it on our timeline.
+      if (sock?.isOpen) this.local.maybeSend(now, (a) => sock.send({ ...a, t: Math.round(sock.clock.now()) }));
       this.follow.set(this.local.x, 0, this.local.z);
     }
 
-    const renderT = (this.socket ? this.socket.clock.now() : Date.now()) - INTERP_DELAY_MS;
-    this.avatars.update(dt, elapsed, renderT);
+    this.avatars.update(dt, elapsed, this.socket ? this.socket.clock.now() : Date.now());
     this.cam.update(dt, this.follow);
     this.world.update(dt, elapsed, this.cam.hasFocus ? this.cam.target : this.follow, this.engine.camera);
 

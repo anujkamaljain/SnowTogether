@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_MAP, VILLAGE_MAP } from '@snowtogether/shared';
+import { ARENA_MAP, MOVE_SAMPLE_MAX_AGE_MS, VILLAGE_MAP } from '@snowtogether/shared';
 import {
   createMatch,
   createVillage,
@@ -60,6 +60,28 @@ async function walkTo(env: ReturnType<typeof makeDeps>, connId: string, roomId: 
   }
   return seq;
 }
+
+describe('movement timing', () => {
+  it("passes on the sender's sample time, clamped to the server clock", async () => {
+    const env = await twoVillages();
+    const { deps, clock, gateway, repo, ca, cb, frostRoom } = env;
+    const start = (await repo.getConnection(ca))!;
+    gateway.clear();
+    const move = async (seq: number, sampledAt?: (now: number) => number) => {
+      clock.advance(200);
+      const now = clock.now();
+      const t = sampledAt ? { t: sampledAt(now) } : {};
+      await handleAction(deps, ca, act({ action: 'move', roomId: frostRoom, x: start.x + seq * 0.05, z: start.z, dir: 0, seq, ...t }));
+      const ev = gateway.last(cb, 'PLAYER_MOVED')!;
+      expect(ev.payload.seq).toBe(seq);
+      return ev.payload.t - now;
+    };
+    expect(await move(1, (now) => now - 80)).toBe(-80); // normal: sampled shortly before arrival
+    expect(await move(2, (now) => now + 5000)).toBe(0); // never ahead of the server
+    expect(await move(3, (now) => now - 60_000)).toBe(-MOVE_SAMPLE_MAX_AGE_MS); // never older than the limit
+    expect(await move(4)).toBe(0); // older clients send no time: the server's is used
+  });
+});
 
 describe('room isolation', () => {
   it('a player in Frostwood never receives Snowhaven movement or decoration events', async () => {

@@ -56,6 +56,35 @@ describe('InterpBuffer', () => {
     expect(b.sample(600, out)).toBe(true);
     expect(Number.isFinite(out.x)).toBe(true);
   });
+
+  it('drops an update that arrives after a newer one', () => {
+    const b = new InterpBuffer();
+    b.reset(0, pose(0, 0));
+    b.push(200, pose(1, 0));
+    b.push(400, pose(2, 0));
+    b.push(300, pose(9, 0)); // overtaken in transit
+    const out = pose(0, 0);
+    b.sample(350, out);
+    expect(out.x).toBeCloseTo(1.75, 5);
+  });
+
+  it('renders far enough behind to cover update spacing and lateness, adapting gently', () => {
+    const b = new InterpBuffer();
+    b.reset(0, pose(0, 0));
+    // Updates every 200 ms that arrive 150 ± 30 ms after they were sampled.
+    for (let i = 1; i <= 40; i++) b.push(i * 200, pose(i, 0), i * 200 + 150 + (i % 2 ? 30 : -30));
+    const target = b.targetDelay();
+    expect(target).toBeGreaterThan(200 + 150);
+    expect(target).toBeLessThan(200 + 150 + 120);
+    const now = 8000;
+    const before = now - b.renderTime(now, 16);
+    expect(before).toBeCloseTo(target, 6);
+    // Updates suddenly arrive much later: the delay grows, but by only 10% of each frame, so the playhead never jumps.
+    for (let i = 41; i <= 45; i++) b.push(i * 200, pose(i, 0), i * 200 + 450);
+    expect(b.targetDelay()).toBeGreaterThan(before + 20);
+    const after = now + 16 - b.renderTime(now + 16, 16);
+    expect(after - before).toBeCloseTo(1.6, 6);
+  });
 });
 
 describe('LocalPlayer prediction', () => {

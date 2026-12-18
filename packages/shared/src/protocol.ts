@@ -80,6 +80,8 @@ export const MoveAction = z.object({
   dir: Dir,
   seq: z.number().int().min(1).max(2 ** 31),
   anim: AnimSchema.optional(),
+  /** When the position was sampled, on the sender's server-synced clock (ms). The server clamps it. */
+  t: z.number().finite().optional(),
 });
 
 export const DecorateAction = z.object({
@@ -347,7 +349,8 @@ export interface ServerEventMap {
   ROOM_SNAPSHOT: RoomSnapshot;
   PLAYER_JOINED: { player: PresencePlayer };
   PLAYER_LEFT: { playerId: string };
-  PLAYER_MOVED: { playerId: string; x: number; z: number; dir: number; seq: number; anim: Anim };
+  /** `t`: when the position was sampled (the sender's clock, clamped by the server); receivers interpolate on it. */
+  PLAYER_MOVED: { playerId: string; x: number; z: number; dir: number; seq: number; anim: Anim; t: number };
   MOVE_REJECTED: { x: number; z: number; dir: number; seq: number; reason: string };
   DECORATION_UPDATED: { slot: SlotState; ornamentCount: number; byPlayerId: string };
   CONFLICT: { slot: SlotState; reason: string };

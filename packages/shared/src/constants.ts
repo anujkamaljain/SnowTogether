@@ -20,8 +20,8 @@ export const MOVE_BUDGET_MAX_M = 7.5;
 export const MOVE_BUDGET_INITIAL_M = 4;
 /** Server collision uses a slightly smaller radius than the client so legal client moves never get rejected. */
 export const SERVER_COLLISION_MARGIN = 0.15;
-/** Remote players are rendered this far in the past for smooth interpolation. */
-export const INTERP_DELAY_MS = 200;
+/** A move's sample time may be at most this far behind the server clock (and never ahead of it). */
+export const MOVE_SAMPLE_MAX_AGE_MS = 1000;
 
 // ── Rooms & presence ────────────────────────────────────────────────────────
 export const MAX_VILLAGE_MEMBERS = 4;

@@ -5,9 +5,15 @@ import type { Anim, AvatarId, EmoteId } from '@snowtogether/shared';
 import { createAvatar } from './art/actors';
 import type { AvatarHandle } from './art/actors';
 import type { QualitySettings } from './art/common';
-import { InterpBuffer } from './Interp';
+import { InterpBuffer, lerpAngle } from './Interp';
 import type { Pose } from './Interp';
 import type { NameTags } from './NameTags';
+
+/** Remote avatars ease toward their interpolated pose at these rates (1/s), hiding small corrections. */
+const POSE_SMOOTHING = 16;
+const TURN_SMOOTHING = 14;
+/** A remote avatar this far from its interpolated pose jumps straight there (respawn, teleport). */
+const SNAP_DISTANCE_M = 4;
 
 export interface AvatarInit {
   playerId: string;
@@ -37,6 +43,7 @@ export type FootstepFn = (e: AvatarEntity, side: 'L' | 'R', pos: THREE.Vector3) 
 
 export class Avatars {
   private readonly list = new Map<string, AvatarEntity>();
+  private readonly target: Pose = { x: 0, z: 0, dir: 0, anim: 'idle' };
 
   constructor(
     private readonly group: THREE.Group,
@@ -139,8 +146,9 @@ export class Avatars {
     this.tags.update(id, e.name, { color: color ?? undefined, badge });
   }
 
-  push(id: string, t: number, pose: Pose): void {
-    this.list.get(id)?.interp.push(t, pose);
+  /** A remote update: `t` is its sample time, `arrivedAt` the server-synced clock on arrival. */
+  push(id: string, t: number, pose: Pose, arrivedAt?: number): void {
+    this.list.get(id)?.interp.push(t, pose, arrivedAt);
   }
 
   emote(id: string, emote: EmoteId): void {
@@ -164,14 +172,27 @@ export class Avatars {
     e.speed = speed;
   }
 
-  update(dt: number, elapsed: number, renderT: number): void {
+  /** `serverNow`: the server-synced clock; each remote avatar picks its own render delay. */
+  update(dt: number, elapsed: number, serverNow: number): void {
     const now = performance.now();
+    const target = this.target;
     for (const e of this.list.values()) {
       const o = e.handle.object;
       if (!e.self) {
         const px = e.pose.x;
         const pz = e.pose.z;
-        e.interp.sample(renderT, e.pose);
+        e.interp.sample(e.interp.renderTime(serverNow, dt * 1000), target);
+        if (Math.hypot(target.x - px, target.z - pz) > SNAP_DISTANCE_M) {
+          e.pose.x = target.x;
+          e.pose.z = target.z;
+          e.pose.dir = target.dir;
+        } else {
+          const k = 1 - Math.exp(-dt * POSE_SMOOTHING);
+          e.pose.x += (target.x - px) * k;
+          e.pose.z += (target.z - pz) * k;
+          e.pose.dir = lerpAngle(e.pose.dir, target.dir, 1 - Math.exp(-dt * TURN_SMOOTHING));
+        }
+        e.pose.anim = target.anim;
         const d = Math.hypot(e.pose.x - px, e.pose.z - pz);
         const inst = dt > 0 ? Math.min(9, d / dt) : 0;
         e.speed += (inst - e.speed) * Math.min(1, dt * 10);

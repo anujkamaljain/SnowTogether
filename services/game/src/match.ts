@@ -306,7 +306,7 @@ export async function claimGift(deps: GameDeps, connectionId: string, a: ClaimGi
           room,
           makeEvent(
             'PLAYER_MOVED',
-            { playerId: conn.playerId, x: round2(a.x), z: round2(a.z), dir: round3(a.dir), seq: a.seq, anim: 'run' },
+            { playerId: conn.playerId, x: round2(a.x), z: round2(a.z), dir: round3(a.dir), seq: a.seq, anim: 'run', t: now },
             now,
             { roomId: room },
           ),

@@ -9,6 +9,7 @@
  */
 import {
   MOVE_BUDGET_MAX_M,
+  MOVE_SAMPLE_MAX_AGE_MS,
   MOVE_SPEED_TOLERANCE,
   PLAYER_RADIUS,
   PLAYER_RUN_SPEED,
@@ -45,6 +46,17 @@ export function checkMove({ prev, next, now, map }: MoveCheckInput): MoveCheck {
   if (!insidePlay(map.play, next.x, next.z, r)) return { ok: false, reason: 'BOUNDS' };
   if (dist > 1e-4 && !segmentWalkable(map, prev.x, prev.z, next.x, next.z, r)) return { ok: false, reason: 'BLOCKED' };
   return { ok: true, budget: Math.max(0, budget - dist) };
+}
+
+/**
+ * When the sender sampled the position, on its server-synced clock. Receivers
+ * interpolate on this, so uplink and Lambda jitter don't show as uneven speed.
+ * Purely cosmetic (validation uses server time), but kept within
+ * [now - MOVE_SAMPLE_MAX_AGE_MS, now]; without one the server time is used.
+ */
+export function sampleTime(t: number | undefined, now: number): number {
+  if (t === undefined || !Number.isFinite(t)) return now;
+  return Math.min(now, Math.max(now - MOVE_SAMPLE_MAX_AGE_MS, Math.round(t)));
 }
 
 export async function handleMove(deps: GameDeps, connectionId: string, a: MoveAction): Promise<void> {
@@ -87,7 +99,7 @@ export async function handleMove(deps: GameDeps, connectionId: string, a: MoveAc
     a.roomId,
     makeEvent(
       'PLAYER_MOVED',
-      { playerId: conn.playerId, x: round2(a.x), z: round2(a.z), dir: round3(a.dir), seq: a.seq, anim },
+      { playerId: conn.playerId, x: round2(a.x), z: round2(a.z), dir: round3(a.dir), seq: a.seq, anim, t: sampleTime(a.t, now) },
       now,
       { roomId: a.roomId },
     ),
