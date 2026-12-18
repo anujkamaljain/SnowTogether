@@ -645,6 +645,9 @@ What remains afterwards:
   empty and delete the retained bucket whose name starts with `cdk-hnb659fds-assets-`.
 - **Log groups** that CDK helper functions created on their own (names starting with
   `/aws/lambda/SnowTogether-`) may remain. Delete them in CloudWatch → **Log groups**.
+- **The Amplify app**, if you host the site there ([step 14](#14-optional-host-the-frontend-on-aws-amplify)),
+  isn't part of the stack. Delete it in the Amplify console, or with
+  `aws amplify delete-app --app-id <app id>`.
 
 ---
 
@@ -657,8 +660,10 @@ What remains afterwards:
 | `ExpiredToken` or `The security token included in the request is expired` | Sign in again with `aws login --profile snowtogether`. |
 | `SSM parameter /cdk-bootstrap/hnb659fds/version not found. Has the environment been bootstrapped?` | This account and region haven't been bootstrapped, or the profile points at a different region. Run `npm run bootstrap` and check the region with `aws configure get region --profile snowtogether`. |
 | `The web app has not been built` | Run `npm run build`, or deploy with `npm run deploy`, which builds first. |
-| `Your account must be verified before you can add new CloudFront resources` | Some new accounts must be verified before they can create CloudFront distributions. Open **Support Center** → **Create case** → **Account and billing** (free on every plan) and ask for the account to be verified for CloudFront. Then deploy again. |
-| A deploy fails and the stack ends in `ROLLBACK_COMPLETE` | A *first* deploy that fails can't be updated. Read the first failed event in the CloudFormation console, fix the cause, run `npm run destroy`, then deploy again. |
+| `OptInRequired`, `SubscriptionRequiredException` or `NotSignedUp` (*needs a subscription for the service*) from every service, during `npm run bootstrap` or later | The account's registration isn't finished, so AWS hasn't switched its services on yet. In the console, check the notifications (bell icon) for a failed *customer verification*, and **Billing and Cost Management** → **Payment preferences** for a payment method that still needs verifying. Activation usually follows within minutes but can take up to 24 hours. `aws s3api list-buckets` stops failing once it's done. |
+| `Your account must be verified before you can add new CloudFront resources` | Some new accounts must be verified before they can create CloudFront distributions. Open **Support Center** → **Create case** → **Account and billing** (free on every plan), paste the error message and ask for the account to be verified for CloudFront. Meanwhile, deploy with `"cdn": false` and host the site on Amplify ([step 14a](#14a-manual-deployment-from-your-machine)). |
+| A deploy fails and the stack ends in `ROLLBACK_COMPLETE` | A *first* deploy that fails rolls back everything it created. Read the first failed event in the CloudFormation console and fix the cause. The next `npm run deploy` deletes the empty stack and creates it again. |
+| `npm run destroy` ends in `DELETE_FAILED` with *The function could not be updated due to a concurrent update operation* | A brief clash inside AWS while several Lambda permissions are removed at once. Run `npm run destroy` again: it carries on from where it stopped. |
 | `… already exists` during a deploy | A resource with a fixed name survived an earlier attempt, for example the log group `/aws/vendedlogs/states/snowtogether-prod-match-timer`, the SSM parameter or the schedule group. Delete the leftover resource and deploy again. AWS Budgets names are account-wide, so the same stage in two regions needs two different stage names. |
 | An error that a resource type or service isn't supported in the region | If it mentions RUM, deploy with `-c enableRum=false` (or set `"enableRum": false` in `infra/cdk.context.json`). Otherwise, pick one of the regions in [step 4](#4-choose-a-region). |
 | An error that a service isn't available on your account plan | Upgrade to the Paid plan (Billing and Cost Management console → **Upgrade plan**). The remaining credits carry over. |
