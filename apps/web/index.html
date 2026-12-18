@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#070b26" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SnowTogether" />
+    <meta
+      name="description"
+      content="SnowTogether — build your winter village with friends, decorate the tree together and compete in the Global Winter Festival."
+    />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>SnowTogether — The Global Winter Festival</title>
+    <style>
+      html,body{margin:0;height:100%;background:#070b26}
+      #splash{position:fixed;inset:0;display:grid;place-items:center;font:600 18px/1.4 ui-rounded,system-ui,sans-serif;color:#dfe6ff;
+        background:radial-gradient(ellipse at 50% 110%,rgba(243,154,107,.35),transparent 55%),linear-gradient(180deg,#070b26 0%,#18245e 55%,#4a4f9c 100%)}
+      #splash b{display:block;font-size:44px;letter-spacing:-.01em;color:#fff;text-shadow:0 4px 30px rgba(120,160,255,.55);text-align:center}
+      #splash i{display:block;margin:0 auto 6px;width:54px;height:54px;font-style:normal;font-size:48px;text-align:center;animation:s 6s linear infinite}
+      @keyframes s{to{transform:rotate(360deg)}}
+    </style>
+  </head>
+  <body>
+    <div id="root"><div id="splash"><div><i>❄</i><b>SnowTogether</b><span style="display:block;text-align:center;opacity:.75">Loading the festival…</span></div></div></div>
+    <noscript>SnowTogether needs JavaScript and WebGL to run.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
