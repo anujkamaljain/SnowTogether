@@ -1,0 +1,33 @@
+# Optional: host the web client on AWS Amplify Hosting instead of (or in addition to) the
+# CloudFront + S3 site that the CDK stack deploys. Step by step: docs/AWS_DEPLOYMENT.md, step 14.
+#
+# The repo is an npm-workspaces monorepo: dependencies are installed once at the root and only
+# the @snowtogether/web workspace is built.
+#
+# Set these environment variables in the Amplify console (Hosting > Environment variables),
+# using the CDK stack outputs (infra/cdk-outputs.json):
+#   VITE_HTTP_URL = HttpApiUrl      e.g. https://abc123.execute-api.ap-south-1.amazonaws.com
+#   VITE_WS_URL   = WebSocketUrl    e.g. wss://def456.execute-api.ap-south-1.amazonaws.com/prod
+#   VITE_STAGE    = prod            (optional label)
+# and allow the Amplify domain on the backend (CORS + WebSocket origin check): add it to
+# infra/cdk.context.json, then run `npm run deploy` (keep it there, or the next deploy drops it):
+#   "extraOrigins": ["https://main.<app-id>.amplifyapp.com"]
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - nvm install 24
+        - nvm use 24
+        - node --version
+        - npm ci
+    build:
+      commands:
+        - npm run build -w @snowtogether/web
+  artifacts:
+    baseDirectory: apps/web/dist
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - node_modules/**/*
